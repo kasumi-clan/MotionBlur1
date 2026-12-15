@@ -1,0 +1,26 @@
+name: Build APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: unzip -o MotionBlur-v5-source.zip && cp -r MotionBlur/. .
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.9" }
+      - run: gh release download 0.1.0 -R ibaiGorordo/ONNX-NeuFlowV2-Optical-Flow -p neuflow_mixed.onnx -D app/src/main/assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: curl -fL -o app/src/main/assets/raft.onnx https://github.com/opencv/opencv_zoo/raw/281d232cd99cd920853106d853c440edd35eb442/models/optical_flow_estimation_raft/optical_flow_estimation_raft_2023aug.onnx && test $(stat -c%s app/src/main/assets/raft.onnx) -gt 1000000
+      - run: gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk MotionBlur.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: MotionBlur, path: MotionBlur.apk }
+      - run: |
+          gh release create "v1.0.$GITHUB_RUN_NUMBER" MotionBlur.apk app/src/main/assets/*.onnx --title "Motion Blur v1.0.$GITHUB_RUN_NUMBER" --notes "Debug build. Models: NeuFlow v2 (Apache 2.0), RAFT (BSD-3-Clause)."
+        env:
+          GH_TOKEN: ${{ github.token }}
